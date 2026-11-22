@@ -21,8 +21,26 @@ import {
 import { database } from "../firebase";
 import "../App.css";
 
+// =========================================================
+// HELPER FUNCTIONS
+// =========================================================
+
 const getStatus = (transaction) =>
-  String(transaction.Status || "NO CHANGE").trim().toUpperCase();
+  String(transaction.Status || "NO CHANGE")
+    .trim()
+    .toUpperCase();
+
+// Supports Firebase Boolean values and older string values.
+const isArchived = (transaction) => {
+  const value = transaction.Archived;
+
+  return (
+    value === true ||
+    value === 1 ||
+    (typeof value === "string" &&
+      value.trim().toLowerCase() === "true")
+  );
+};
 
 const getTimestamp = (transaction) => {
   const value = transaction.Timestamp;
@@ -63,12 +81,18 @@ const formatNumber = (value, decimals = 2) => {
   });
 };
 
+// =========================================================
+// REPORTS COMPONENT
+// =========================================================
+
 function Reports() {
   const [transactions, setTransactions] = useState([]);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [archiveFilter, setArchiveFilter] = useState("ACTIVE");
+
+  // Show active and archived records by default.
+  const [archiveFilter, setArchiveFilter] = useState("ALL");
 
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -77,9 +101,9 @@ function Reports() {
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
 
-  // =========================================
+  // =======================================================
   // FIREBASE REALTIME LISTENER
-  // =========================================
+  // =======================================================
 
   useEffect(() => {
     const transactionsRef = ref(database, "Transactions");
@@ -90,7 +114,10 @@ function Reports() {
       (snapshot) => {
         setConnected(snapshot.val() === true);
       },
-      () => setConnected(false)
+      (firebaseError) => {
+        console.error("Connection error:", firebaseError);
+        setConnected(false);
+      }
     );
 
     const unsubscribeTransactions = onValue(
@@ -100,8 +127,8 @@ function Reports() {
 
         const records = data
           ? Object.entries(data).map(([id, transaction]) => ({
-              id,
               ...(transaction || {}),
+              id,
             }))
           : [];
 
@@ -114,7 +141,10 @@ function Reports() {
         setLoading(false);
       },
       (firebaseError) => {
-        console.error("Reports Firebase error:", firebaseError);
+        console.error(
+          "Reports Firebase error:",
+          firebaseError
+        );
 
         setError(
           firebaseError.code === "PERMISSION_DENIED"
@@ -132,9 +162,31 @@ function Reports() {
     };
   }, []);
 
-  // =========================================
+  // =======================================================
+  // TOTAL COUNTS - INDEPENDENT OF FILTERS
+  // =======================================================
+
+  const totalRecords = transactions.length;
+
+  const totalArchived = useMemo(
+    () =>
+      transactions.filter((transaction) =>
+        isArchived(transaction)
+      ).length,
+    [transactions]
+  );
+
+  const totalActive = useMemo(
+    () =>
+      transactions.filter(
+        (transaction) => !isArchived(transaction)
+      ).length,
+    [transactions]
+  );
+
+  // =======================================================
   // FILTER TRANSACTIONS
-  // =========================================
+  // =======================================================
 
   const filteredTransactions = useMemo(() => {
     const keyword = search.trim().toLowerCase();
@@ -165,7 +217,7 @@ function Reports() {
         statusFilter === "ALL" ||
         status === statusFilter;
 
-      const archived = transaction.Archived === true;
+      const archived = isArchived(transaction);
 
       const matchesArchive =
         archiveFilter === "ALL" ||
@@ -177,12 +229,14 @@ function Reports() {
       const matchesStartDate =
         !startDate ||
         (timestamp > 0 &&
-          timestamp >= new Date(`${startDate}T00:00:00`).getTime());
+          timestamp >=
+            new Date(`${startDate}T00:00:00`).getTime());
 
       const matchesEndDate =
         !endDate ||
         (timestamp > 0 &&
-          timestamp <= new Date(`${endDate}T23:59:59.999`).getTime());
+          timestamp <=
+            new Date(`${endDate}T23:59:59.999`).getTime());
 
       return (
         matchesSearch &&
@@ -201,41 +255,41 @@ function Reports() {
     endDate,
   ]);
 
-  // =========================================
+  // =======================================================
   // REPORT STATISTICS
-  // =========================================
+  // =======================================================
 
   const stockInCount = filteredTransactions.filter(
-    (item) => getStatus(item) === "STOCK IN"
+    (transaction) =>
+      getStatus(transaction) === "STOCK IN"
   ).length;
 
   const stockOutCount = filteredTransactions.filter(
-    (item) => getStatus(item) === "STOCK OUT"
+    (transaction) =>
+      getStatus(transaction) === "STOCK OUT"
   ).length;
 
-  const archivedCount = filteredTransactions.filter(
-    (item) => item.Archived === true
-  ).length;
-
-  // =========================================
+  // =======================================================
   // RESET FILTERS
-  // =========================================
+  // =======================================================
 
   const resetFilters = () => {
     setSearch("");
     setStatusFilter("ALL");
-    setArchiveFilter("ACTIVE");
+    setArchiveFilter("ALL");
     setStartDate("");
     setEndDate("");
   };
 
-  // =========================================
+  // =======================================================
   // CSV EXPORT
-  // =========================================
+  // =======================================================
 
   const exportCSV = () => {
     if (filteredTransactions.length === 0) {
-      window.alert("There are no transaction records to export.");
+      window.alert(
+        "There are no transaction records to export."
+      );
       return;
     }
 
@@ -256,34 +310,32 @@ function Reports() {
       let text = String(value ?? "");
 
       // Prevent spreadsheet formula injection.
-      if (/^[\s]*[=+\-@]/.test(text)) {
+      if (/^\s*[=+\-@]/.test(text)) {
         text = `'${text}`;
       }
 
       return `"${text.replace(/"/g, '""')}"`;
     };
 
-    const rows = filteredTransactions.map((transaction) => [
-      transaction.id,
-      transaction.Product || "Unknown product",
-      transaction.UID || "",
-      formatNumber(transaction.Weight),
-      formatNumber(transaction.Quantity),
-      transaction.Unit || "",
-      getStatus(transaction),
-      transaction.FinalQuantity ?? "",
-      transaction.Archived ? "Archived" : "Active",
-      formatDate(getTimestamp(transaction)),
-    ]);
+    const rows = filteredTransactions.map(
+      (transaction) => [
+        transaction.id,
+        transaction.Product || "Unknown product",
+        transaction.UID || "",
+        formatNumber(transaction.Weight),
+        formatNumber(transaction.Quantity),
+        transaction.Unit || "",
+        getStatus(transaction),
+        transaction.FinalQuantity ?? "",
+        isArchived(transaction) ? "Archived" : "Active",
+        formatDate(getTimestamp(transaction)),
+      ]
+    );
 
-    const csvContent = [
-      headings,
-      ...rows,
-    ]
+    const csvContent = [headings, ...rows]
       .map((row) => row.map(escapeCSV).join(","))
       .join("\r\n");
 
-    // UTF-8 BOM for Excel compatibility.
     const blob = new Blob(
       ["\uFEFF", csvContent],
       { type: "text/csv;charset=utf-8;" }
@@ -301,12 +353,15 @@ function Reports() {
     link.click();
     document.body.removeChild(link);
 
-    setTimeout(() => URL.revokeObjectURL(downloadURL), 1000);
+    setTimeout(
+      () => URL.revokeObjectURL(downloadURL),
+      1000
+    );
   };
 
-  // =========================================
+  // =======================================================
   // PRINT REPORT
-  // =========================================
+  // =======================================================
 
   const printReport = () => {
     if (filteredTransactions.length === 0) {
@@ -317,12 +372,12 @@ function Reports() {
     window.print();
   };
 
-  // =========================================
+  // =======================================================
   // STATUS BADGES
-  // =========================================
+  // =======================================================
 
   const getStatusClass = (status) => {
-    switch (getStatus({ Status: status })) {
+    switch (status) {
       case "STOCK IN":
         return "status stock-in";
 
@@ -334,9 +389,9 @@ function Reports() {
     }
   };
 
-  // =========================================
+  // =======================================================
   // MAIN INTERFACE
-  // =========================================
+  // =======================================================
 
   return (
     <main className="reports-page">
@@ -353,7 +408,7 @@ function Reports() {
 
           <p>
             Monitor, analyze, and export your inventory
-            transaction records.
+            transaction records, including archived history.
           </p>
         </div>
 
@@ -371,7 +426,9 @@ function Reports() {
             type="button"
             className="export-button"
             onClick={exportCSV}
-            disabled={loading || filteredTransactions.length === 0}
+            disabled={
+              loading || filteredTransactions.length === 0
+            }
           >
             <Download size={17} />
             Export CSV
@@ -381,7 +438,9 @@ function Reports() {
             type="button"
             className="reports-print-button"
             onClick={printReport}
-            disabled={loading || filteredTransactions.length === 0}
+            disabled={
+              loading || filteredTransactions.length === 0
+            }
           >
             <Printer size={17} />
             Print
@@ -401,11 +460,10 @@ function Reports() {
       {/* SUMMARY CARDS */}
 
       <section className="summary-grid reports-summary">
-
         <ReportCard
           title="Total Records"
-          value={loading ? "..." : filteredTransactions.length}
-          description="Matching transactions"
+          value={loading ? "..." : totalRecords}
+          description="All recorded transactions"
           icon={<FileText size={23} />}
           type="total"
         />
@@ -413,7 +471,7 @@ function Reports() {
         <ReportCard
           title="Stock In"
           value={loading ? "..." : stockInCount}
-          description="Recorded additions"
+          description="Matching stock additions"
           icon={<TrendingUp size={23} />}
           type="stock-in"
         />
@@ -421,19 +479,18 @@ function Reports() {
         <ReportCard
           title="Stock Out"
           value={loading ? "..." : stockOutCount}
-          description="Recorded deductions"
+          description="Matching stock deductions"
           icon={<TrendingDown size={23} />}
           type="stock-out"
         />
 
         <ReportCard
           title="Archived"
-          value={loading ? "..." : archivedCount}
-          description="Archived records in results"
+          value={loading ? "..." : totalArchived}
+          description="All archived transactions"
           icon={<Archive size={23} />}
           type="archived"
         />
-
       </section>
 
       {/* REPORT TABLE */}
@@ -443,10 +500,8 @@ function Reports() {
         {/* TABLE HEADER */}
 
         <div className="panel-header reports-filter-header">
-
           <div>
             <h3>Transaction Report</h3>
-
             <p>
               Search and filter inventory activities
               before exporting.
@@ -456,7 +511,6 @@ function Reports() {
           <span className="reports-result-count">
             {filteredTransactions.length} records
           </span>
-
         </div>
 
         {/* FILTER SECTION */}
@@ -472,7 +526,9 @@ function Reports() {
               type="search"
               placeholder="Search product, RFID, or ID..."
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) =>
+                setSearch(event.target.value)
+              }
             />
 
             {search && (
@@ -517,9 +573,11 @@ function Reports() {
               }
               aria-label="Filter archive status"
             >
-              <option value="ACTIVE">Active Records</option>
-              <option value="ARCHIVED">Archived Records</option>
               <option value="ALL">All Records</option>
+              <option value="ACTIVE">Active Records</option>
+              <option value="ARCHIVED">
+                Archived Records
+              </option>
             </select>
           </div>
 
@@ -533,7 +591,9 @@ function Reports() {
               aria-label="Start date"
               value={startDate}
               max={endDate || undefined}
-              onChange={(event) => setStartDate(event.target.value)}
+              onChange={(event) =>
+                setStartDate(event.target.value)
+              }
             />
           </div>
 
@@ -545,7 +605,9 @@ function Reports() {
               aria-label="End date"
               value={endDate}
               min={startDate || undefined}
-              onChange={(event) => setEndDate(event.target.value)}
+              onChange={(event) =>
+                setEndDate(event.target.value)
+              }
             />
           </div>
 
@@ -559,32 +621,31 @@ function Reports() {
             <RefreshCw size={15} />
             Reset
           </button>
-
         </div>
 
         {/* RESULTS INFORMATION */}
 
         <div className="reports-results-info">
           <span>
-            Showing <strong>{filteredTransactions.length}</strong> of{" "}
-            <strong>{transactions.length}</strong> transactions
+            Showing{" "}
+            <strong>
+              {filteredTransactions.length}
+            </strong>{" "}
+            of{" "}
+            <strong>{totalRecords}</strong>{" "}
+            transactions
           </span>
 
           <span>
-            {archiveFilter === "ACTIVE"
-              ? "Active records"
-              : archiveFilter === "ARCHIVED"
-                ? "Archived records"
-                : "All records"}
+            Active: {totalActive} | Archived:{" "}
+            {totalArchived}
           </span>
         </div>
 
         {/* TRANSACTION TABLE */}
 
         <div className="table-wrapper reports-table-wrapper">
-
           <table className="reports-table">
-
             <thead>
               <tr>
                 <th>Product</th>
@@ -593,18 +654,22 @@ function Reports() {
                 <th>Quantity</th>
                 <th>Final Stock</th>
                 <th>Status</th>
-                <th>Date & Time</th>
+                <th>Date &amp; Time</th>
                 <th>Record</th>
               </tr>
             </thead>
 
             <tbody>
-
               {loading ? (
                 <tr>
                   <td colSpan="8" className="empty-state">
-                    <RefreshCw className="reports-spin" size={20} />
-                    <span>Loading transaction records...</span>
+                    <RefreshCw
+                      className="reports-spin"
+                      size={20}
+                    />
+                    <span>
+                      Loading transaction records...
+                    </span>
                   </td>
                 </tr>
               ) : error && transactions.length === 0 ? (
@@ -617,7 +682,9 @@ function Reports() {
                 <tr>
                   <td colSpan="8" className="empty-state">
                     <Package size={25} />
-                    <strong>No matching transactions</strong>
+                    <strong>
+                      No matching transactions
+                    </strong>
                     <span>
                       Try changing your search or filters.
                     </span>
@@ -627,14 +694,18 @@ function Reports() {
                 filteredTransactions.map((transaction) => {
                   const status = getStatus(transaction);
                   const timestamp = getTimestamp(transaction);
+                  const archived = isArchived(transaction);
 
                   return (
                     <tr key={transaction.id}>
 
+                      {/* PRODUCT */}
+
                       <td>
                         <div className="reports-product-cell">
                           <strong>
-                            {transaction.Product || "Unknown product"}
+                            {transaction.Product ||
+                              "Unknown product"}
                           </strong>
 
                           <small>
@@ -643,73 +714,98 @@ function Reports() {
                         </div>
                       </td>
 
+                      {/* RFID */}
+
                       <td className="reports-uid">
-                        {transaction.UID || "Not available"}
+                        {transaction.UID ||
+                          "Not available"}
                       </td>
 
+                      {/* WEIGHT */}
+
                       <td>
-                        {formatNumber(transaction.Weight)} kg
+                        {formatNumber(
+                          transaction.Weight
+                        )}{" "}
+                        kg
                       </td>
+
+                      {/* QUANTITY */}
 
                       <td>
                         <strong>
                           {formatNumber(
                             transaction.Quantity,
-                            transaction.Unit === "kg" ? 2 : 0
+                            transaction.Unit === "kg"
+                              ? 2
+                              : 0
                           )}
                         </strong>{" "}
                         {transaction.Unit || ""}
                       </td>
 
+                      {/* FINAL STOCK */}
+
                       <td>
-                        {transaction.FinalQuantity !== undefined &&
-                        transaction.FinalQuantity !== null
-                          ? formatNumber(transaction.FinalQuantity)
+                        {transaction.FinalQuantity !==
+                          undefined &&
+                        transaction.FinalQuantity !==
+                          null
+                          ? formatNumber(
+                              transaction.FinalQuantity
+                            )
                           : "—"}
                       </td>
 
+                      {/* STOCK STATUS */}
+
                       <td>
-                        <span className={getStatusClass(status)}>
+                        <span
+                          className={getStatusClass(status)}
+                        >
                           {status}
                         </span>
                       </td>
 
+                      {/* DATE */}
+
                       <td>
                         <div className="reports-date-cell">
-                          <strong>{formatDate(timestamp)}</strong>
+                          <strong>
+                            {formatDate(timestamp)}
+                          </strong>
                         </div>
                       </td>
+
+                      {/* ARCHIVE STATUS */}
 
                       <td>
                         <span
                           className={`reports-record-badge ${
-                            transaction.Archived
+                            archived
                               ? "archived"
                               : "active"
                           }`}
                         >
-                          {transaction.Archived
+                          {archived
                             ? "Archived"
                             : "Active"}
                         </span>
                       </td>
-
                     </tr>
                   );
                 })
               )}
-
             </tbody>
-
           </table>
-
         </div>
 
         {/* FOOTER */}
 
         <footer className="reports-footer">
           <span>
-            Report generated from Firebase transaction records.
+            Report generated from Firebase
+            transaction records.
           </span>
 
           <span>
@@ -718,16 +814,14 @@ function Reports() {
               : "Waiting for connection"}
           </span>
         </footer>
-
       </section>
-
     </main>
   );
 }
 
-// =========================================
+// =========================================================
 // REPORT SUMMARY CARD
-// =========================================
+// =========================================================
 
 function ReportCard({
   title,
@@ -737,7 +831,9 @@ function ReportCard({
   type,
 }) {
   return (
-    <article className={`summary-card reports-card ${type}`}>
+    <article
+      className={`summary-card reports-card ${type}`}
+    >
       <div className="reports-card-content">
         <p>{title}</p>
         <h3>{value}</h3>

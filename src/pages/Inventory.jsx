@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import { database } from "../firebase";
+import DailyStockTable from "./DailyStockTable";
 import "../App.css";
 
 // =========================================================
@@ -86,7 +87,10 @@ function Inventory() {
 
   useEffect(() => {
     const inventoryRef = ref(database, "Inventory");
-    const connectionRef = ref(database, ".info/connected");
+    const connectionRef = ref(
+      database,
+      ".info/connected"
+    );
 
     const unsubscribeConnection = onValue(
       connectionRef,
@@ -94,7 +98,11 @@ function Inventory() {
         setConnected(snapshot.val() === true);
       },
       (firebaseError) => {
-        console.error("Connection error:", firebaseError);
+        console.error(
+          "Connection error:",
+          firebaseError
+        );
+
         setConnected(false);
       }
     );
@@ -106,8 +114,8 @@ function Inventory() {
 
         const records = data
           ? Object.entries(data).map(([id, item]) => ({
-              id,
               ...(item || {}),
+              id,
             }))
           : [];
 
@@ -116,7 +124,10 @@ function Inventory() {
         setLoading(false);
       },
       (firebaseError) => {
-        console.error("Inventory loading error:", firebaseError);
+        console.error(
+          "Inventory loading error:",
+          firebaseError
+        );
 
         setError(
           firebaseError.code === "PERMISSION_DENIED"
@@ -163,7 +174,8 @@ function Inventory() {
   const lowStockItems = useMemo(
     () =>
       inventory.filter(
-        (item) => getStockStatus(item).type === "low"
+        (item) =>
+          getStockStatus(item).type === "low"
       ),
     [inventory]
   );
@@ -171,12 +183,14 @@ function Inventory() {
   const outOfStockItems = useMemo(
     () =>
       inventory.filter(
-        (item) => getStockStatus(item).type === "out"
+        (item) =>
+          getStockStatus(item).type === "out"
       ),
     [inventory]
   );
 
-  const inStockItems = totalProducts -
+  const inStockItems =
+    totalProducts -
     lowStockItems.length -
     outOfStockItems.length;
 
@@ -255,15 +269,13 @@ function Inventory() {
   ];
 
   // =======================================================
-  // INTERFACE
+  // MAIN INTERFACE
   // =======================================================
 
   return (
     <main className="inventory-page">
 
-      {/* =================================================
-          PAGE HEADER
-          ================================================= */}
+      {/* PAGE HEADER */}
 
       <header className="inventory-heading">
 
@@ -275,7 +287,8 @@ function Inventory() {
           <h2>Stock Inventory</h2>
 
           <p>
-            Monitor product quantities, weight measurements,
+            Monitor morning and evening inventory,
+            stock additions, used quantities,
             and current stock conditions.
           </p>
         </div>
@@ -292,7 +305,9 @@ function Inventory() {
           )}
 
           <span>
-            {connected ? "Live Connection" : "Offline"}
+            {connected
+              ? "Live Connection"
+              : "Offline"}
           </span>
 
           <span className="inventory-live-dot" />
@@ -300,19 +315,20 @@ function Inventory() {
 
       </header>
 
-      {/* =================================================
-          ERROR MESSAGE
-          ================================================= */}
+      {/* ERROR MESSAGE */}
 
       {error && (
-        <div className="inventory-error">
+        <div
+          className="inventory-error"
+          role="alert"
+        >
           <AlertTriangle size={18} />
           <span>{error}</span>
         </div>
       )}
 
       {/* =================================================
-          SUMMARY CARDS
+          INVENTORY SUMMARY CARDS
           ================================================= */}
 
       <section className="inventory-summary-grid">
@@ -320,7 +336,11 @@ function Inventory() {
         <SummaryCard
           icon={<Package size={21} />}
           label="Total Products"
-          value={loading ? "..." : formatNumber(totalProducts)}
+          value={
+            loading
+              ? "..."
+              : formatNumber(totalProducts)
+          }
           description="Registered products"
           tone="blue"
         />
@@ -328,7 +348,11 @@ function Inventory() {
         <SummaryCard
           icon={<Boxes size={21} />}
           label="Total Stock Quantity"
-          value={loading ? "..." : formatNumber(totalQuantity)}
+          value={
+            loading
+              ? "..."
+              : formatNumber(totalQuantity)
+          }
           description="Combined current quantity"
           tone="purple"
         />
@@ -336,7 +360,11 @@ function Inventory() {
         <SummaryCard
           icon={<Scale size={21} />}
           label="Total Weight"
-          value={loading ? "..." : `${formatNumber(totalWeight)} kg`}
+          value={
+            loading
+              ? "..."
+              : `${formatNumber(totalWeight)} kg`
+          }
           description="Recorded inventory weight"
           tone="green"
         />
@@ -347,7 +375,8 @@ function Inventory() {
           value={
             loading
               ? "..."
-              : lowStockItems.length + outOfStockItems.length
+              : lowStockItems.length +
+                outOfStockItems.length
           }
           description="Low and out-of-stock products"
           tone="orange"
@@ -361,8 +390,10 @@ function Inventory() {
 
       {!loading &&
         !error &&
-        (lowStockItems.length > 0 ||
-          outOfStockItems.length > 0) && (
+        (
+          lowStockItems.length > 0 ||
+          outOfStockItems.length > 0
+        ) && (
 
           <section className="inventory-alert-section">
 
@@ -381,23 +412,31 @@ function Inventory() {
               </div>
 
               <span className="inventory-alert-total">
-                {lowStockItems.length + outOfStockItems.length} Alerts
+                {
+                  lowStockItems.length +
+                  outOfStockItems.length
+                }{" "}
+                Alerts
               </span>
 
             </div>
 
             <div className="inventory-alert-grid">
 
+              {/* OUT OF STOCK PRODUCTS */}
+
               {outOfStockItems.map((item) => (
                 <div
                   className="inventory-alert-card out"
                   key={item.id}
                 >
+
                   <div className="inventory-alert-symbol">
                     <XCircle size={19} />
                   </div>
 
                   <div className="inventory-alert-details">
+
                     <strong>
                       {item.Product || item.id}
                     </strong>
@@ -405,13 +444,17 @@ function Inventory() {
                     <span>
                       Out of stock
                     </span>
+
                   </div>
 
                   <strong className="inventory-alert-quantity">
                     0 {item.Unit || ""}
                   </strong>
+
                 </div>
               ))}
+
+              {/* LOW STOCK PRODUCTS */}
 
               {lowStockItems.map((item) => {
                 const minimumStock =
@@ -426,24 +469,32 @@ function Inventory() {
                     className="inventory-alert-card low"
                     key={item.id}
                   >
+
                     <div className="inventory-alert-symbol">
                       <AlertTriangle size={19} />
                     </div>
 
                     <div className="inventory-alert-details">
+
                       <strong>
                         {item.Product || item.id}
                       </strong>
 
                       <span>
-                        Minimum: {formatNumber(minimumStock)}{" "}
+                        Minimum:{" "}
+                        {formatNumber(minimumStock)}{" "}
                         {item.Unit || ""}
                       </span>
+
                     </div>
 
                     <strong className="inventory-alert-quantity">
-                      {formatNumber(item.Quantity)} {item.Unit || ""}
+
+                      {formatNumber(item.Quantity)}{" "}
+                      {item.Unit || ""}
+
                     </strong>
+
                   </div>
                 );
               })}
@@ -454,7 +505,7 @@ function Inventory() {
         )}
 
       {/* =================================================
-          ALL STOCK GOOD
+          ALL STOCK LEVELS GOOD
           ================================================= */}
 
       {!loading &&
@@ -468,10 +519,13 @@ function Inventory() {
             <CheckCircle size={20} />
 
             <div>
-              <strong>All stock levels are good</strong>
+              <strong>
+                All stock levels are good
+              </strong>
 
               <span>
-                No products are currently below their minimum stock level.
+                No products are currently below
+                or at their minimum stock level.
               </span>
             </div>
 
@@ -479,7 +533,19 @@ function Inventory() {
         )}
 
       {/* =================================================
-          INVENTORY TABLE
+          DAILY MORNING AND EVENING INVENTORY
+
+          Morning = Opening Stock
+          Stock In = Additional Quantity
+          Used = Stock Out
+          Evening = Calculated Closing Stock
+          Total = Remaining Stock
+          ================================================= */}
+
+      <DailyStockTable />
+
+      {/* =================================================
+          CURRENT STOCK INVENTORY TABLE
           ================================================= */}
 
       <section className="inventory-main-card">
@@ -496,7 +562,10 @@ function Inventory() {
             </p>
           </div>
 
+          {/* SEARCH PRODUCTS */}
+
           <div className="inventory-search-box">
+
             <Search size={18} />
 
             <input
@@ -522,7 +591,9 @@ function Inventory() {
 
         </div>
 
-        {/* FILTER AND SORT */}
+        {/* =================================================
+            FILTER AND SORT
+            ================================================= */}
 
         <div className="inventory-toolbar">
 
@@ -535,13 +606,17 @@ function Inventory() {
                 key={item.id}
                 type="button"
                 className={
-                  filter === item.id ? "selected" : ""
+                  filter === item.id
+                    ? "selected"
+                    : ""
                 }
                 onClick={() => setFilter(item.id)}
               >
+
                 {item.label}
 
                 <span>{item.count}</span>
+
               </button>
             ))}
 
@@ -558,16 +633,28 @@ function Inventory() {
               }
               aria-label="Sort inventory"
             >
-              <option value="name">Product Name</option>
-              <option value="quantity">Stock Quantity</option>
-              <option value="weight">Weight</option>
+
+              <option value="name">
+                Product Name
+              </option>
+
+              <option value="quantity">
+                Stock Quantity
+              </option>
+
+              <option value="weight">
+                Weight
+              </option>
+
             </select>
 
           </div>
 
         </div>
 
-        {/* TABLE */}
+        {/* =================================================
+            CURRENT INVENTORY TABLE
+            ================================================= */}
 
         <div className="inventory-table-wrapper">
 
@@ -586,32 +673,71 @@ function Inventory() {
 
             <tbody>
 
+              {/* LOADING */}
+
               {loading ? (
                 <tr>
+
                   <td colSpan="6">
+
                     <div className="inventory-empty-state">
-                      <RefreshCw size={22} className="inventory-spinner" />
-                      <strong>Loading inventory...</strong>
-                      <span>Retrieving product records.</span>
+
+                      <RefreshCw
+                        size={22}
+                        className="inventory-spinner"
+                      />
+
+                      <strong>
+                        Loading inventory...
+                      </strong>
+
+                      <span>
+                        Retrieving product records.
+                      </span>
+
                     </div>
+
                   </td>
+
                 </tr>
 
               ) : error ? (
+
+                /* ERROR STATE */
+
                 <tr>
+
                   <td colSpan="6">
+
                     <div className="inventory-empty-state error">
+
                       <AlertTriangle size={24} />
-                      <strong>Unable to retrieve inventory</strong>
-                      <span>Check Firebase permissions and connection.</span>
+
+                      <strong>
+                        Unable to retrieve inventory
+                      </strong>
+
+                      <span>
+                        Check Firebase permissions
+                        and connection.
+                      </span>
+
                     </div>
+
                   </td>
+
                 </tr>
 
               ) : filteredInventory.length === 0 ? (
+
+                /* EMPTY STATE */
+
                 <tr>
+
                   <td colSpan="6">
+
                     <div className="inventory-empty-state">
+
                       <Package size={25} />
 
                       <strong>
@@ -625,27 +751,37 @@ function Inventory() {
                           ? "Product records will appear here after registration."
                           : "Try another search term or stock filter."}
                       </span>
+
                     </div>
+
                   </td>
+
                 </tr>
 
               ) : (
+
+                /* INVENTORY RECORDS */
+
                 filteredInventory.map((item) => {
                   const status = getStockStatus(item);
 
                   return (
                     <tr key={item.id}>
 
-                      {/* PRODUCT */}
+                      {/* PRODUCT NAME */}
 
                       <td>
+
                         <div className="inventory-product-cell">
 
                           <div className="inventory-product-icon">
+
                             <Package size={19} />
+
                           </div>
 
                           <div>
+
                             <strong>
                               {item.Product || item.id}
                             </strong>
@@ -653,22 +789,27 @@ function Inventory() {
                             <span>
                               Product ID: {item.id}
                             </span>
+
                           </div>
 
                         </div>
+
                       </td>
 
-                      {/* RFID */}
+                      {/* RFID UID */}
 
                       <td>
+
                         <span className="inventory-uid">
                           {item.UID || "Not available"}
                         </span>
+
                       </td>
 
                       {/* WEIGHT */}
 
                       <td>
+
                         <strong className="inventory-number">
                           {formatNumber(item.Weight)}
                         </strong>
@@ -676,27 +817,33 @@ function Inventory() {
                         <span className="inventory-unit-label">
                           kg
                         </span>
+
                       </td>
 
-                      {/* QUANTITY */}
+                      {/* CURRENT QUANTITY */}
 
                       <td>
+
                         <strong className="inventory-number">
                           {formatNumber(item.Quantity)}
                         </strong>
+
                       </td>
 
                       {/* UNIT */}
 
                       <td>
+
                         <span className="inventory-unit-badge">
                           {item.Unit || "-"}
                         </span>
+
                       </td>
 
-                      {/* STATUS */}
+                      {/* STOCK STATUS */}
 
                       <td>
+
                         <span
                           className={`inventory-status-badge ${status.type}`}
                         >
@@ -716,6 +863,7 @@ function Inventory() {
                           {status.label}
 
                         </span>
+
                       </td>
 
                     </tr>
@@ -729,18 +877,38 @@ function Inventory() {
 
         </div>
 
-        {/* TABLE FOOTER */}
+        {/* =================================================
+            TABLE FOOTER
+            ================================================= */}
 
         <div className="inventory-table-footer">
 
           <span>
-            Showing <strong>{filteredInventory.length}</strong> of{" "}
-            <strong>{inventory.length}</strong> products
+
+            Showing{" "}
+
+            <strong>
+              {filteredInventory.length}
+            </strong>
+
+            {" "}of{" "}
+
+            <strong>
+              {inventory.length}
+            </strong>
+
+            {" "}products
+
           </span>
 
           <span className="inventory-footer-live">
+
             <span />
-            Automatically updated
+
+            {connected
+              ? "Automatically updated"
+              : "Connection unavailable"}
+
           </span>
 
         </div>
@@ -752,7 +920,7 @@ function Inventory() {
 }
 
 // =========================================================
-// SUMMARY CARD
+// SUMMARY CARD COMPONENT
 // =========================================================
 
 function SummaryCard({
@@ -766,7 +934,9 @@ function SummaryCard({
     <article className="inventory-stat-card">
 
       <div className={`inventory-stat-icon ${tone}`}>
+
         {icon}
+
       </div>
 
       <div className="inventory-stat-content">
